@@ -1,165 +1,332 @@
-console.log("App geladen");
+// ===================== Konstanten =====================
+const LAT = 47.3769;        // Zürich
+const LON = 8.5417;
+const WINT_LAT = 47.4988;   // Winterthur
+const WINT_LON = 8.7237;
 
-// ===== Fixer Standort: Zürich HB =====
-const LAT = 47.3779;
-const LON = 8.5403;
+const EV_URL = "https://data.geo.admin.ch/ch.bfe.ladestellen-elektromobilitaet/data/ch.bfe.ladestellen-elektromobilitaet.json";
+
+const LOADING = `<div class="spinner-border spinner-border-sm me-2" role="status"></div>Lädt...`;
 
 
-// ===== Feature 1: Zufälliges Katzenbild =====
-const catBtn = document.getElementById("cat-btn");
-const catOutput = document.getElementById("cat-output");
+// ===================== Start: Buttons verbinden =====================
+$(function () {
+  // Willkommen-Seite (zuerst, damit sie sicher funktioniert)
+  initWelcome();
+  $("#name-input").on("input", updateGreeting);
+  $("#name-input").on("keydown", e => { if (e.key === "Enter") enterDashboard(); });
+  $("#enter-btn").on("click", enterDashboard);
+  $("#home-btn").on("click", backToWelcome);
 
-catBtn.addEventListener("click", async () => {
-  catOutput.textContent = "Lädt...";
-  try {
-    const response = await fetch("https://api.thecatapi.com/v1/images/search");
-    const data = await response.json();
-    catOutput.innerHTML = `<img src="${data[0].url}" alt="Zufällige Katze" class="img-fluid">`;
-  } catch (error) {
-    catOutput.textContent = "Fehler beim Laden 😿";
-    console.error(error);
+  // Features
+  $("#cat-btn").on("click", loadCat);
+  $("#btc-btn").on("click", loadBitcoin);
+  $("#weather-btn").on("click", loadWeather);
+  $("#chart-btn").on("click", loadWeatherChart);
+  $("#ev-btn").on("click", loadNearestStations);
+  $("#plz-btn").on("click", searchStationsByPlz);
+  $("#map-btn").on("click", () => showOnMap(WINT_LAT, WINT_LON, "Winterthur", 14));
+  $("#place-btn").on("click", searchPlace);
+
+  // Enter-Taste in den Eingabefeldern
+  $("#plz-input").on("keydown", e => { if (e.key === "Enter") searchStationsByPlz(); });
+  $("#place-input").on("keydown", e => { if (e.key === "Enter") searchPlace(); });
+
+  // Advanced: Klick auf Tankstelle → Karte zentrieren
+  $("#ev-output").on("click", "li[data-lat]", function () {
+    const lat = Number($(this).attr("data-lat"));
+    const lon = Number($(this).attr("data-lon"));
+    const name = $(this).attr("data-name");
+    showOnMap(lat, lon, name, 17);
+    document.getElementById("map-output").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+
+  // Horoskop
+  fillSignSelect();
+  $("#horoscope-btn").on("click", showHoroscope);
+
+  // Highcharts im Chrome-Look (nur wenn Highcharts geladen wurde)
+  if (window.Highcharts) {
+    Highcharts.setOptions({
+      xAxis: { labels: { style: { color: "#aeb6c0" } }, lineColor: "#3a4049", tickColor: "#3a4049" },
+      yAxis: { labels: { style: { color: "#aeb6c0" } }, title: { style: { color: "#aeb6c0" } }, gridLineColor: "rgba(255,255,255,0.08)" },
+      legend: { itemStyle: { color: "#d7dce2" }, itemHoverStyle: { color: "#ffffff" } },
+      tooltip: { backgroundColor: "#1b1f24", style: { color: "#e9edf2" } }
+    });
   }
 });
 
 
-// ===== Feature 2: Bitcoin-Preis =====
-const btcBtn = document.getElementById("btc-btn");
-const btcOutput = document.getElementById("btc-output");
+// ===================== Willkommen-Seite =====================
+function initWelcome() {
+  $("#name-input").val(loadName());
+  updateGreeting();
+  updateClock();
+  setInterval(updateClock, 1000);
+}
 
-btcBtn.addEventListener("click", async () => {
-  btcOutput.innerHTML = `<li class="list-group-item">Lädt...</li>`;
-  try {
-    const response = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,chf");
-    const data = await response.json();
+function updateClock() {
+  const now = new Date();
+  const date = now.toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" });
+  const time = now.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
+  $("#welcome-clock").text(`${date} · ${time}`);
+}
 
-    btcOutput.innerHTML = `
-      <li class="list-group-item d-flex justify-content-between">
-        USD <span class="fw-bold">${formatCurrency(data.bitcoin.usd, "USD")}</span>
-      </li>
-      <li class="list-group-item d-flex justify-content-between">
-        CHF <span class="fw-bold">${formatCurrency(data.bitcoin.chf, "CHF")}</span>
-      </li>`;
-  } catch (error) {
-    btcOutput.innerHTML = `<li class="list-group-item">Fehler beim Laden 😿</li>`;
-    console.error(error);
-  }
-});
+function greetingByTime() {
+  const hour = new Date().getHours();
+  if (hour < 5) return "Gute Nacht";
+  if (hour < 11) return "Guten Morgen";
+  if (hour < 18) return "Guten Tag";
+  return "Guten Abend";
+}
 
-function formatCurrency(value, currency) {
-  return value.toLocaleString("de-CH", { style: "currency", currency: currency });
+function updateGreeting() {
+  const name = $("#name-input").val().trim();
+  $("#welcome-greeting").text(name ? `${greetingByTime()}, ${name}` : greetingByTime());
+}
+
+function enterDashboard() {
+  const name = $("#name-input").val().trim();
+  saveName(name);
+  $("#dashboard-title").text(name ? `Hallo ${name} 👋` : "Mein API Dashboard");
+
+  $("#welcome").fadeOut(400, () => {
+    $("#dashboard").removeClass("d-none").hide().fadeIn(400);
+    window.scrollTo(0, 0);
+  });
+}
+
+function backToWelcome() {
+  $("#dashboard").fadeOut(400, () => {
+    updateGreeting();
+    $("#welcome").fadeIn(400);
+    window.scrollTo(0, 0);
+  });
+}
+
+function saveName(name) {
+  try { localStorage.setItem("dashboardName", name); } catch (e) { /* Speichern nicht möglich */ }
+}
+
+function loadName() {
+  try { return localStorage.getItem("dashboardName") || ""; } catch (e) { return ""; }
 }
 
 
-// ===== Feature 3: Aktuelles Wetter =====
-const weatherBtn = document.getElementById("weather-btn");
-const weatherOutput = document.getElementById("weather-output");
+// ===================== a) Katzenbild =====================
+function loadCat() {
+  $("#cat-output").html(LOADING);
 
-weatherBtn.addEventListener("click", async () => {
-  weatherOutput.innerHTML = `<li class="list-group-item">Lädt...</li>`;
-  try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,wind_speed_10m,weather_code`;
-    const response = await fetch(url);
-    const data = await response.json();
-    const current = data.current;
-
-    weatherOutput.innerHTML = `
-      <li class="list-group-item d-flex justify-content-between">
-        Wetter <span class="fw-bold">${weatherText(current.weather_code)}</span>
-      </li>
-      <li class="list-group-item d-flex justify-content-between">
-        Temperatur <span class="fw-bold">${current.temperature_2m} °C</span>
-      </li>
-      <li class="list-group-item d-flex justify-content-between">
-        Wind <span class="fw-bold">${current.wind_speed_10m} km/h</span>
-      </li>`;
-  } catch (error) {
-    weatherOutput.innerHTML = `<li class="list-group-item">Fehler beim Laden 😿</li>`;
-    console.error(error);
-  }
-});
-
-// Wettercode (Zahl) in Text umwandeln
-function weatherText(code) {
-  if (code === 0) return "☀️ Klar";
-  if (code <= 3) return "⛅ Bewölkt";
-  if (code === 45 || code === 48) return "🌫️ Nebel";
-  if (code >= 51 && code <= 67) return "🌧️ Regen";
-  if (code >= 71 && code <= 77) return "❄️ Schnee";
-  if (code >= 80 && code <= 82) return "🌦️ Schauer";
-  if (code >= 95) return "⛈️ Gewitter";
-  return "🌡️ Unbekannt";
+  $.getJSON("https://api.thecatapi.com/v1/images/search")
+    .done(data => {
+      $("#cat-output").html(`<img src="${data[0].url}" alt="Zufällige Katze" class="img-fluid">`);
+    })
+    .fail(() => $("#cat-output").text("Fehler beim Laden 😿"));
 }
 
 
-// ===== Feature 4: 5 nächste E-Tankstellen =====
-const evBtn = document.getElementById("ev-btn");
-const evOutput = document.getElementById("ev-output");
+// ===================== b) Bitcoin =====================
+function loadBitcoin() {
+  $("#btc-output").html(`<li class="list-group-item">${LOADING}</li>`);
 
-evBtn.addEventListener("click", async () => {
-  evOutput.innerHTML = `<li class="list-group-item">Lädt... (kann ein paar Sekunden dauern)</li>`;
+  $.getJSON("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,chf")
+    .done(data => {
+      $("#btc-output").html(
+        listRow("USD", formatCurrency(data.bitcoin.usd, "USD")) +
+        listRow("CHF", formatCurrency(data.bitcoin.chf, "CHF"))
+      );
+    })
+    .fail(() => showListError("#btc-output"));
+}
+
+
+// ===================== c) Wetter heute =====================
+function loadWeather() {
+  $("#weather-output").html(`<li class="list-group-item">${LOADING}</li>`);
+
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}` +
+              `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&forecast_days=1&timezone=Europe/Zurich`;
+
+  $.getJSON(url)
+    .done(data => {
+      const d = data.daily;
+      $("#weather-output").html(
+        listRow("Max. Temperatur", `${d.temperature_2m_max[0]} °C`) +
+        listRow("Min. Temperatur", `${d.temperature_2m_min[0]} °C`) +
+        listRow("Niederschlag", `${d.precipitation_sum[0]} mm`)
+      );
+    })
+    .fail(() => showListError("#weather-output"));
+}
+
+
+// ===================== c) Wetter-Diagramm mit Highcharts =====================
+function loadWeatherChart() {
+  $("#weather-chart").html(LOADING);
+
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}` +
+              `&hourly=temperature_2m,precipitation&forecast_days=5&timezone=Europe/Zurich`;
+
+  $.getJSON(url)
+    .done(data => {
+      const h = data.hourly;
+      const labels = h.time.map(t => `${t.slice(8, 10)}.${t.slice(5, 7)}. ${t.slice(11, 16)}`);
+
+      $("#weather-chart").removeClass("placeholder-box").addClass("chart-box").empty();
+
+      Highcharts.chart("weather-chart", {
+        chart: { backgroundColor: "transparent", style: { fontFamily: "Inter, sans-serif" } },
+        title: { text: null },
+        credits: { enabled: false },
+        xAxis: { categories: labels, tickInterval: 12 },
+        yAxis: [
+          { title: { text: "Temperatur (°C)" }, labels: { format: "{value}°" } },
+          { title: { text: "Niederschlag (mm)" }, opposite: true, min: 0 }
+        ],
+        tooltip: { shared: true },
+        series: [
+          { name: "Niederschlag", type: "column", yAxis: 1, data: h.precipitation, color: "#6b7785", tooltip: { valueSuffix: " mm" } },
+          { name: "Temperatur", type: "spline", data: h.temperature_2m, color: "#e9edf2", marker: { enabled: false }, tooltip: { valueSuffix: " °C" } }
+        ]
+      });
+    })
+    .fail(() => $("#weather-chart").text("Fehler beim Laden 😿"));
+}
+
+
+// ===================== d) E-Tankstellen =====================
+let stationsCache = null;
+
+async function getStations() {
+  if (stationsCache) return stationsCache;
+
+  const data = await $.getJSON(EV_URL);
+  const seen = new Set();
+  const list = [];
+
+  data.EVSEData.forEach(operator => {
+    operator.EVSEDataRecord.forEach(rec => {
+      const coords = rec.GeoCoordinates?.Google;
+      if (!coords) return;
+
+      const [lat, lon] = coords.split(/[\s,]+/).map(Number);
+      const key = lat.toFixed(5) + "," + lon.toFixed(5);
+      if (seen.has(key)) return;
+      seen.add(key);
+
+      const addr = rec.Address || {};
+      list.push({
+        name: rec.ChargingStationNames?.[0]?.value || operator.OperatorName || "Ladestation",
+        street: `${addr.Street ?? ""} ${addr.HouseNum ?? ""}`.trim(),
+        plz: String(addr.PostalCode ?? ""),
+        city: addr.City ?? "",
+        lat: lat,
+        lon: lon
+      });
+    });
+  });
+
+  stationsCache = list;
+  return list;
+}
+
+async function loadNearestStations() {
+  $("#ev-output").html(`<li class="list-group-item">${LOADING} (grosse Datei, beim ersten Mal etwas Geduld)</li>`);
   try {
-    // Alle Ladestationen im Umkreis von 3 km suchen
-    const query = `[out:json];nwr(around:3000,${LAT},${LON})[amenity=charging_station];out center;`;
-    const response = await fetch("https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(query));
-    const data = await response.json();
-
-    // Name und Distanz berechnen, nach Distanz sortieren, die 5 nächsten nehmen
-    const stations = data.elements
-      .map(el => {
-        const lat = el.lat ?? el.center.lat;
-        const lon = el.lon ?? el.center.lon;
-        return {
-          name: el.tags.name || el.tags.operator || "Ladestation",
-          distance: getDistance(LAT, LON, lat, lon)
-        };
-      })
+    const stations = await getStations();
+    const nearest = stations
+      .map(s => ({ ...s, distance: getDistance(WINT_LAT, WINT_LON, s.lat, s.lon) }))
       .sort((a, b) => a.distance - b.distance)
       .slice(0, 5);
-
-    if (stations.length === 0) {
-      evOutput.innerHTML = `<li class="list-group-item">Keine Ladestationen gefunden</li>`;
-      return;
-    }
-
-    evOutput.innerHTML = stations
-      .map(s => `
-        <li class="list-group-item d-flex justify-content-between">
-          ${s.name} <span class="badge rounded-pill text-bg-light">${formatDistance(s.distance)}</span>
-        </li>`)
-      .join("");
+    renderStations(nearest);
   } catch (error) {
-    evOutput.innerHTML = `<li class="list-group-item">Fehler beim Laden 😿</li>`;
+    showListError("#ev-output");
     console.error(error);
   }
-});
-
-// Distanz zwischen zwei Koordinaten in Metern (Haversine-Formel)
-function getDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371000; // Erdradius in Metern
-  const toRad = deg => deg * Math.PI / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a = Math.sin(dLat / 2) ** 2 +
-            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-function formatDistance(meters) {
-  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
+async function searchStationsByPlz() {
+  const plz = $("#plz-input").val().trim();
+
+  if (!/^\d{4}$/.test(plz)) {
+    $("#ev-output").html(`<li class="list-group-item">Bitte eine 4-stellige PLZ eingeben</li>`);
+    return;
+  }
+
+  $("#ev-output").html(`<li class="list-group-item">${LOADING}</li>`);
+  try {
+    const stations = await getStations();
+    const results = stations.filter(s => s.plz === plz).slice(0, 10);
+
+    if (results.length === 0) {
+      $("#ev-output").html(`<li class="list-group-item">Keine Ladestationen in ${plz} gefunden</li>`);
+      return;
+    }
+    renderStations(results);
+  } catch (error) {
+    showListError("#ev-output");
+    console.error(error);
+  }
+}
+
+function renderStations(stations) {
+  const html = stations.map(s => `
+    <li class="list-group-item list-group-item-action d-flex justify-content-between align-items-start"
+        data-lat="${s.lat}" data-lon="${s.lon}" data-name="${escapeHtml(s.name)}">
+      <div class="ms-2 me-auto">
+        <div class="fw-semibold">${escapeHtml(s.name)}</div>
+        <small class="text-body-secondary">${escapeHtml(s.street)}, ${escapeHtml(s.plz)} ${escapeHtml(s.city)}</small>
+      </div>
+      ${s.distance !== undefined ? `<span class="badge rounded-pill text-bg-light">${formatDistance(s.distance)}</span>` : ""}
+    </li>`).join("");
+
+  $("#ev-output").html(html);
 }
 
 
-// ===== Feature 5: Karte =====
-const mapBtn = document.getElementById("map-btn");
-const mapOutput = document.getElementById("map-output");
+// ===================== e) Karte mit Leaflet =====================
+let map = null;
+let marker = null;
 
-mapBtn.addEventListener("click", () => {
-  const d = 0.01; // Kartenausschnitt: ca. 1 km in jede Richtung
-  const bbox = `${LON - d},${LAT - d},${LON + d},${LAT + d}`;
-  mapOutput.innerHTML = `
-    <iframe
-      src="https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${LAT},${LON}"
-      class="map-frame"
-      title="Karte Zürich HB">
-    </iframe>`;
-});
+function showOnMap(lat, lon, label, zoom) {
+  if (!map) {
+    $("#map-output").removeClass("placeholder-box").addClass("leaflet-map").empty();
+    map = L.map("map-output");
+    L.tileLayer("https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.swisstopo.admin.ch/">swisstopo</a>'
+    }).addTo(map);
+  }
+
+  map.setView([lat, lon], zoom);
+
+  if (marker) marker.remove();
+  marker = L.marker([lat, lon]).addTo(map).bindPopup(escapeHtml(label)).openPopup();
+}
+
+function searchPlace() {
+  const query = $("#place-input").val().trim();
+  if (!query) return;
+
+  $.getJSON("https://api3.geo.admin.ch/rest/services/api/SearchServer", {
+    searchText: query,
+    type: "locations",
+    limit: 1,
+    sr: 4326
+  })
+    .done(data => {
+      if (data.results.length === 0) {
+        alert("Ort nicht gefunden");
+        return;
+      }
+      const attrs = data.results[0].attrs;
+      const label = attrs.label.replace(/<[^>]*>/g, "");
+      showOnMap(attrs.lat, attrs.lon, label, 14);
+    })
+    .fail(() => alert("Fehler bei der Ortssuche 😿"));
+}
+
+
+// ===================== Horoskop =====================
+const SIGNS = [
+  { id: "widder",     name: "Widder",     symbol: "♈", dates: "21.03.–20.04.", element: "Feuer" },
