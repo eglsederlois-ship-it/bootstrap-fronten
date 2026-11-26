@@ -24,7 +24,8 @@ $(function () {
   $("#map-btn").on("click", () => showOnMap(WINT_LAT, WINT_LON, "Winterthur", 14));
   $("#place-btn").on("click", searchPlace);
   $("#horoscope-btn").on("click", showHoroscope);
-
+  $("#panda-btn").on("click", loadFavoriteAnimal);
+  
   // Enter-Taste in den Eingabefeldern
   $("#plz-input").on("keydown", e => { if (e.key === "Enter") searchStationsByPlz(); });
   $("#place-input").on("keydown", e => { if (e.key === "Enter") searchPlace(); });
@@ -429,6 +430,28 @@ function hashText(text) {
 
 function pickFrom(list, seed) {
   return list[seed % list.length];
+}
+// ===================== Mein Lieblingstier =====================
+const ANIMAL_API = "https://de.wikipedia.org/api/rest_v1/page/summary/Westlicher_Kleiner_Panda";
+const ANIMAL_MORE_URL = "https://www.google.com/search?q=roter+panda&udm=2";
+
+function loadFavoriteAnimal() {
+  $("#panda-output").html(LOADING);
+
+  $.getJSON(ANIMAL_API)
+    .done(data => {
+      const img = data.originalimage?.source || data.thumbnail?.source;
+      $("#panda-output").removeClass("placeholder-box").html(`
+        <div class="w-100">
+          ${img ? `<img src="${img}" alt="Roter Panda" class="img-fluid rounded mb-3">` : ""}
+          <h3 class="h5">Roter Panda</h3>
+          <p>${escapeHtml(data.extract)}</p>
+          <a href="${ANIMAL_MORE_URL}" target="_blank" rel="noopener" class="btn btn-outline-light btn-sm">
+            Mehr Bilder 🔎
+          </a>
+        </div>`);
+    })
+    .fail(() => $("#panda-output").text("Fehler beim Laden 😿"));
 }
 
 
