@@ -25,7 +25,7 @@ $(function () {
   $("#place-btn").on("click", searchPlace);
   $("#horoscope-btn").on("click", showHoroscope);
   $("#panda-btn").on("click", loadFavoriteAnimal);
-  
+
   // Enter-Taste in den Eingabefeldern
   $("#plz-input").on("keydown", e => { if (e.key === "Enter") searchStationsByPlz(); });
   $("#place-input").on("keydown", e => { if (e.key === "Enter") searchPlace(); });
@@ -42,13 +42,13 @@ $(function () {
   // Sternzeichen in die Auswahlliste füllen
   fillSignSelect();
 
-  // Highcharts im Chrome-Look (nur wenn Highcharts geladen wurde)
+  // Highcharts im Weinrot-Look (nur wenn Highcharts geladen wurde)
   if (window.Highcharts) {
     Highcharts.setOptions({
-      xAxis: { labels: { style: { color: "#aeb6c0" } }, lineColor: "#3a4049", tickColor: "#3a4049" },
-      yAxis: { labels: { style: { color: "#aeb6c0" } }, title: { style: { color: "#aeb6c0" } }, gridLineColor: "rgba(255,255,255,0.08)" },
-      legend: { itemStyle: { color: "#d7dce2" }, itemHoverStyle: { color: "#ffffff" } },
-      tooltip: { backgroundColor: "#1b1f24", style: { color: "#e9edf2" } }
+      xAxis: { labels: { style: { color: "#7a6a6d" } }, lineColor: "#eadfd3", tickColor: "#eadfd3" },
+      yAxis: { labels: { style: { color: "#7a6a6d" } }, title: { style: { color: "#7a6a6d" } }, gridLineColor: "rgba(61,12,23,0.07)" },
+      legend: { itemStyle: { color: "#2b1d20" }, itemHoverStyle: { color: "#6d1a2a" } },
+      tooltip: { backgroundColor: "#ffffff", borderColor: "#eadfd3", style: { color: "#2b1d20" } }
     });
   }
 });
@@ -119,7 +119,10 @@ function loadWeather() {
         listRow("Niederschlag", `${d.precipitation_sum[0]} mm`)
       );
     })
-    .fail(() => showListError("#weather-output"));
+    .fail(xhr => {
+      showListError("#weather-output");
+      console.error("Wetter heute fehlgeschlagen:", xhr.status, xhr.responseText);
+    });
 }
 
 
@@ -143,27 +146,39 @@ function loadWeatherChart() {
   $.getJSON(url)
     .done(data => {
       const h = data.hourly;
+      if (!h || !h.time) {
+        $("#weather-chart").text("Keine Wetterdaten erhalten 😿");
+        return;
+      }
       const labels = h.time.map(t => `${t.slice(8, 10)}.${t.slice(5, 7)}. ${t.slice(11, 16)}`);
 
       $("#weather-chart").removeClass("placeholder-box").addClass("chart-box").empty();
 
-      weatherChart = Highcharts.chart("weather-chart", {
-        chart: { backgroundColor: "transparent", style: { fontFamily: "Inter, sans-serif" } },
-        title: { text: null },
-        credits: { enabled: false },
-        xAxis: { categories: labels, tickInterval: 12 },
-        yAxis: [
-          { title: { text: "Temperatur (°C)" }, labels: { format: "{value}°" } },
-          { title: { text: "Niederschlag (mm)" }, opposite: true, min: 0 }
-        ],
-        tooltip: { shared: true },
-        series: [
-          { name: "Niederschlag", type: "column", yAxis: 1, data: h.precipitation, color: "#6b7785", tooltip: { valueSuffix: " mm" } },
-          { name: "Temperatur", type: "spline", data: h.temperature_2m, color: "#e9edf2", marker: { enabled: false }, tooltip: { valueSuffix: " °C" } }
-        ]
-      });
+      try {
+        weatherChart = Highcharts.chart("weather-chart", {
+          chart: { backgroundColor: "transparent", style: { fontFamily: "Inter, sans-serif" } },
+          title: { text: null },
+          credits: { enabled: false },
+          xAxis: { categories: labels, tickInterval: 12 },
+          yAxis: [
+            { title: { text: "Temperatur (°C)" }, labels: { format: "{value}°" } },
+            { title: { text: "Niederschlag (mm)" }, opposite: true, min: 0 }
+          ],
+          tooltip: { shared: true },
+          series: [
+            { name: "Niederschlag", type: "column", yAxis: 1, data: h.precipitation, color: "rgba(184,147,90,0.55)", tooltip: { valueSuffix: " mm" } },
+            { name: "Temperatur", type: "spline", data: h.temperature_2m, color: "#6d1a2a", lineWidth: 2.5, marker: { enabled: false }, tooltip: { valueSuffix: " °C" } }
+          ]
+        });
+      } catch (error) {
+        $("#weather-chart").addClass("placeholder-box").removeClass("chart-box").text("Diagramm konnte nicht gezeichnet werden 😿");
+        console.error("Highcharts-Fehler:", error);
+      }
     })
-    .fail(() => $("#weather-chart").text("Fehler beim Laden 😿"));
+    .fail(xhr => {
+      $("#weather-chart").text(`Fehler beim Laden 😿 (Status ${xhr.status})`);
+      console.error("Wetterprognose fehlgeschlagen:", xhr.status, xhr.responseText);
+    });
 }
 
 
@@ -431,6 +446,8 @@ function hashText(text) {
 function pickFrom(list, seed) {
   return list[seed % list.length];
 }
+
+
 // ===================== Mein Lieblingstier =====================
 const ANIMAL_API = "https://de.wikipedia.org/api/rest_v1/page/summary/Westlicher_Kleiner_Panda";
 const ANIMAL_MORE_URL = "https://www.google.com/search?q=roter+panda&udm=2";
@@ -440,14 +457,14 @@ function loadFavoriteAnimal() {
 
   $.getJSON(ANIMAL_API)
     .done(data => {
-      const img = data.originalimage?.source || data.thumbnail?.source;
+      const img = data.thumbnail?.source || data.originalimage?.source;
       $("#panda-output").removeClass("placeholder-box").html(`
         <div class="w-100">
-          ${img ? `<img src="${img}" alt="Roter Panda" class="img-fluid rounded mb-3">` : ""}
-          <h3 class="h5">Roter Panda</h3>
+          ${img ? `<img src="${img}" alt="Roter Panda" class="img-fluid mb-3">` : ""}
+          <h4 class="h6 fw-semibold">Roter Panda</h4>
           <p>${escapeHtml(data.extract)}</p>
-          <a href="${ANIMAL_MORE_URL}" target="_blank" rel="noopener" class="btn btn-outline-light btn-sm">
-            Mehr Bilder 🔎
+          <a href="${ANIMAL_MORE_URL}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
+            Mehr Bilder <i class="bi bi-box-arrow-up-right"></i>
           </a>
         </div>`);
     })
@@ -492,3 +509,5 @@ function escapeHtml(text) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
+
+
