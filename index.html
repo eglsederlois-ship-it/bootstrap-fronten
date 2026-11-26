@@ -28,7 +28,7 @@
         <ul class="navbar-nav ms-auto">
           <li class="nav-item"><a class="nav-link" href="#services">Services</a></li>
           <li class="nav-item"><a class="nav-link" href="#horoskop">Horoskop</a></li>
-          <li class="nav-item"><a class="nav-link" href="#prognose">Wetterprognose</a></li>
+          <li class="nav-item"><a class="nav-link" href="#livecam">Livecam</a></li>
           <li class="nav-item"><a class="nav-link" href="#mobilitaet">Mobilität</a></li>
         </ul>
       </div>
@@ -143,20 +143,26 @@
         </div>
     </div>
     </section>
-
-    <!-- ===================== Wetterprognose ===================== -->
-    <section id="prognose" class="section">
+    <!-- ===================== Livecam ===================== -->
+    <section id="livecam" class="section">
       <div class="container">
         <div class="section-head">
-          <span class="eyebrow">Zürich · 5 Tage</span>
-          <h2>Wetterprognose</h2>
+          <span class="eyebrow">Live aus Zürich</span>
+          <h2>Wetter-Webcam</h2>
         </div>
 
         <div class="card">
           <div class="card-body p-4">
-            <p class="text-body-secondary mb-0">Temperatur und Niederschlag, stündlich</p>
-            <div id="weather-chart" class="placeholder-box my-3">Hier erscheint das Diagramm</div>
-            <button id="chart-btn" class="btn btn-primary">Diagramm laden</button>
+            <div class="livecam-frame">
+              <iframe src="https://nzz.roundshot.com/" title="NZZ Livecam Zürich"
+                      loading="lazy" allowfullscreen></iframe>
+            </div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+              <small class="text-body-secondary">Quelle: NZZ / Roundshot – 360°-Panorama, ziehen zum Drehen</small>
+              <a href="https://nzz.roundshot.com/" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
+                Im Vollbild öffnen <i class="bi bi-box-arrow-up-right"></i>
+              </a>
+            </div>
           </div>
         </div>
       </div>
