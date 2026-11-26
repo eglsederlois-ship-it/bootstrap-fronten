@@ -1,4 +1,3 @@
-/* ========== Farben & Grundeinstellungen ========== */
 /* ================= Chrome & Stahl: Variablen ================= */
 :root,
 [data-bs-theme="dark"] {
@@ -50,47 +49,12 @@ h1, h2, h3, .navbar-brand {
   to { background-position: 200% center; }
 }
 
-/* ================= Willkommen-Seite ================= */
-.welcome {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  position: relative;
-  overflow: hidden;
-  background: radial-gradient(ellipse at top, #262c33 0%, var(--steel-900) 70%);
-}
-
-/* drehender Metall-Schimmer im Hintergrund */
-.welcome::before {
-  content: "";
-  position: absolute;
-  width: 650px;
-  height: 650px;
-  border-radius: 50%;
-  background: conic-gradient(#f5f7fa, #6f7a86, #e9edf2, #3a4049, #f5f7fa);
-  filter: blur(120px);
-  opacity: 0.18;
-  animation: spin 20s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.welcome .container {
-  position: relative;
-  z-index: 1;
-}
-
+/* ================= Willkommen-Zeile ================= */
 .welcome-clock {
   font-family: "Orbitron", sans-serif;
+  font-size: 0.9rem;
   letter-spacing: 0.2em;
   color: var(--bs-secondary-color);
-}
-
-.welcome-form {
-  max-width: 360px;
 }
 
 /* ================= Navbar & Footer ================= */
@@ -264,8 +228,7 @@ h1, h2, h3, .navbar-brand {
 
 /* ================= Weniger Bewegung, wenn gewünscht ================= */
 @media (prefers-reduced-motion: reduce) {
-  .chrome-text,
-  .welcome::before {
+  .chrome-text {
     animation: none;
   }
 }

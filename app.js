@@ -13,10 +13,6 @@ const LOADING = `<div class="spinner-border spinner-border-sm me-2" role="status
 $(function () {
   // Willkommen-Seite (zuerst, damit sie sicher funktioniert)
   initWelcome();
-  $("#name-input").on("input", updateGreeting);
-  $("#name-input").on("keydown", e => { if (e.key === "Enter") enterDashboard(); });
-  $("#enter-btn").on("click", enterDashboard);
-  $("#home-btn").on("click", backToWelcome);
 
   // Features
   $("#cat-btn").on("click", loadCat);
@@ -27,6 +23,7 @@ $(function () {
   $("#plz-btn").on("click", searchStationsByPlz);
   $("#map-btn").on("click", () => showOnMap(WINT_LAT, WINT_LON, "Winterthur", 14));
   $("#place-btn").on("click", searchPlace);
+  $("#horoscope-btn").on("click", showHoroscope);
 
   // Enter-Taste in den Eingabefeldern
   $("#plz-input").on("keydown", e => { if (e.key === "Enter") searchStationsByPlz(); });
@@ -41,9 +38,8 @@ $(function () {
     document.getElementById("map-output").scrollIntoView({ behavior: "smooth", block: "center" });
   });
 
-  // Horoskop
+  // Sternzeichen in die Auswahlliste füllen
   fillSignSelect();
-  $("#horoscope-btn").on("click", showHoroscope);
 
   // Highcharts im Chrome-Look (nur wenn Highcharts geladen wurde)
   if (window.Highcharts) {
@@ -57,19 +53,17 @@ $(function () {
 });
 
 
-// ===================== Willkommen-Seite =====================
+// ===================== Willkommen-Zeile =====================
 function initWelcome() {
-  $("#name-input").val(loadName());
-  updateGreeting();
   updateClock();
-  setInterval(updateClock, 1000);
+  setInterval(updateClock, 1000);   // jede Sekunde aktualisieren
 }
 
 function updateClock() {
   const now = new Date();
   const date = now.toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" });
   const time = now.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
-  $("#welcome-clock").text(`${date} · ${time}`);
+  $("#welcome-clock").text(`${greetingByTime()} · ${date} · ${time}`);
 }
 
 function greetingByTime() {
@@ -78,38 +72,6 @@ function greetingByTime() {
   if (hour < 11) return "Guten Morgen";
   if (hour < 18) return "Guten Tag";
   return "Guten Abend";
-}
-
-function updateGreeting() {
-  const name = $("#name-input").val().trim();
-  $("#welcome-greeting").text(name ? `${greetingByTime()}, ${name}` : greetingByTime());
-}
-
-function enterDashboard() {
-  const name = $("#name-input").val().trim();
-  saveName(name);
-  $("#dashboard-title").text(name ? `Hallo ${name} 👋` : "Mein API Dashboard");
-
-  $("#welcome").fadeOut(400, () => {
-    $("#dashboard").removeClass("d-none").hide().fadeIn(400);
-    window.scrollTo(0, 0);
-  });
-}
-
-function backToWelcome() {
-  $("#dashboard").fadeOut(400, () => {
-    updateGreeting();
-    $("#welcome").fadeIn(400);
-    window.scrollTo(0, 0);
-  });
-}
-
-function saveName(name) {
-  try { localStorage.setItem("dashboardName", name); } catch (e) { /* Speichern nicht möglich */ }
-}
-
-function loadName() {
-  try { return localStorage.getItem("dashboardName") || ""; } catch (e) { return ""; }
 }
 
 
@@ -161,7 +123,17 @@ function loadWeather() {
 
 
 // ===================== c) Wetter-Diagramm mit Highcharts =====================
+let weatherChart = null;
+
 function loadWeatherChart() {
+  if (weatherChart) {            // Altes Diagramm sauber entfernen
+    weatherChart.destroy();
+    weatherChart = null;
+  }
+  if (!window.Highcharts) {      // Falls Highcharts nicht geladen wurde
+    $("#weather-chart").text("Highcharts konnte nicht geladen werden 😿");
+    return;
+  }
   $("#weather-chart").html(LOADING);
 
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}` +
@@ -174,7 +146,7 @@ function loadWeatherChart() {
 
       $("#weather-chart").removeClass("placeholder-box").addClass("chart-box").empty();
 
-      Highcharts.chart("weather-chart", {
+      weatherChart = Highcharts.chart("weather-chart", {
         chart: { backgroundColor: "transparent", style: { fontFamily: "Inter, sans-serif" } },
         title: { text: null },
         credits: { enabled: false },
@@ -195,30 +167,40 @@ function loadWeatherChart() {
 
 
 // ===================== d) E-Tankstellen =====================
-let stationsCache = null;
+let stationsPromise = null;   // Die Datei ist gross → nur einmal laden (auch bei Doppelklick)
 
-async function getStations() {
-  if (stationsCache) return stationsCache;
+function getStations() {
+  if (!stationsPromise) {
+    stationsPromise = loadStations().catch(error => {
+      stationsPromise = null;   // Bei Fehler beim nächsten Klick nochmals versuchen
+      throw error;
+    });
+  }
+  return stationsPromise;
+}
 
+async function loadStations() {
   const data = await $.getJSON(EV_URL);
   const seen = new Set();
   const list = [];
 
   data.EVSEData.forEach(operator => {
     operator.EVSEDataRecord.forEach(rec => {
-      const coords = rec.GeoCoordinates?.Google;
+      const coords = rec.GeoCoordinates?.Google;   // Format: "47.49 8.72"
       if (!coords) return;
 
-      const [lat, lon] = coords.split(/[\s,]+/).map(Number);
+      const [lat, lon] = coords.trim().split(/[\s,]+/).map(Number);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;   // Ungültige Koordinaten überspringen
+
       const key = lat.toFixed(5) + "," + lon.toFixed(5);
-      if (seen.has(key)) return;
+      if (seen.has(key)) return;   // Mehrere Ladepunkte am gleichen Ort nur einmal zeigen
       seen.add(key);
 
       const addr = rec.Address || {};
       list.push({
         name: rec.ChargingStationNames?.[0]?.value || operator.OperatorName || "Ladestation",
         street: `${addr.Street ?? ""} ${addr.HouseNum ?? ""}`.trim(),
-        plz: String(addr.PostalCode ?? ""),
+        plz: String(addr.PostalCode ?? "").trim(),
         city: addr.City ?? "",
         lat: lat,
         lon: lon
@@ -226,10 +208,10 @@ async function getStations() {
     });
   });
 
-  stationsCache = list;
   return list;
 }
 
+// 5 nächste zu Winterthur
 async function loadNearestStations() {
   $("#ev-output").html(`<li class="list-group-item">${LOADING} (grosse Datei, beim ersten Mal etwas Geduld)</li>`);
   try {
@@ -245,6 +227,7 @@ async function loadNearestStations() {
   }
 }
 
+// Suche nach PLZ
 async function searchStationsByPlz() {
   const plz = $("#plz-input").val().trim();
 
@@ -269,6 +252,7 @@ async function searchStationsByPlz() {
   }
 }
 
+// Liste ins HTML schreiben (gleicher Ort im DOM für beide Suchen)
 function renderStations(stations) {
   const html = stations.map(s => `
     <li class="list-group-item list-group-item-action d-flex justify-content-between align-items-start"
@@ -289,6 +273,7 @@ let map = null;
 let marker = null;
 
 function showOnMap(lat, lon, label, zoom) {
+  // Karte nur beim ersten Mal erstellen
   if (!map) {
     $("#map-output").removeClass("placeholder-box").addClass("leaflet-map").empty();
     map = L.map("map-output");
@@ -304,6 +289,7 @@ function showOnMap(lat, lon, label, zoom) {
   marker = L.marker([lat, lon]).addTo(map).bindPopup(escapeHtml(label)).openPopup();
 }
 
+// Ort suchen (geo.admin.ch SearchServer)
 function searchPlace() {
   const query = $("#place-input").val().trim();
   if (!query) return;
@@ -320,7 +306,7 @@ function searchPlace() {
         return;
       }
       const attrs = data.results[0].attrs;
-      const label = attrs.label.replace(/<[^>]*>/g, "");
+      const label = attrs.label.replace(/<[^>]*>/g, "");   // HTML-Tags wie <b> entfernen
       showOnMap(attrs.lat, attrs.lon, label, 14);
     })
     .fail(() => alert("Fehler bei der Ortssuche 😿"));
@@ -330,3 +316,156 @@ function searchPlace() {
 // ===================== Horoskop =====================
 const SIGNS = [
   { id: "widder",     name: "Widder",     symbol: "♈", dates: "21.03.–20.04.", element: "Feuer" },
+  { id: "stier",      name: "Stier",      symbol: "♉", dates: "21.04.–20.05.", element: "Erde" },
+  { id: "zwillinge",  name: "Zwillinge",  symbol: "♊", dates: "21.05.–21.06.", element: "Luft" },
+  { id: "krebs",      name: "Krebs",      symbol: "♋", dates: "22.06.–22.07.", element: "Wasser" },
+  { id: "loewe",      name: "Löwe",       symbol: "♌", dates: "23.07.–23.08.", element: "Feuer" },
+  { id: "jungfrau",   name: "Jungfrau",   symbol: "♍", dates: "24.08.–23.09.", element: "Erde" },
+  { id: "waage",      name: "Waage",      symbol: "♎", dates: "24.09.–23.10.", element: "Luft" },
+  { id: "skorpion",   name: "Skorpion",   symbol: "♏", dates: "24.10.–22.11.", element: "Wasser" },
+  { id: "schuetze",   name: "Schütze",    symbol: "♐", dates: "23.11.–21.12.", element: "Feuer" },
+  { id: "steinbock",  name: "Steinbock",  symbol: "♑", dates: "22.12.–20.01.", element: "Erde" },
+  { id: "wassermann", name: "Wassermann", symbol: "♒", dates: "21.01.–19.02.", element: "Luft" },
+  { id: "fische",     name: "Fische",     symbol: "♓", dates: "20.02.–20.03.", element: "Wasser" }
+];
+
+const HORO_LOVE = [
+  "Ein ehrliches Gespräch bringt dich heute jemandem näher.",
+  "Kleine Gesten zählen heute mehr als grosse Worte.",
+  "Jemand denkt öfter an dich, als du glaubst.",
+  "Nimm dir Zeit für dich – das macht dich heute besonders anziehend.",
+  "Ein alter Kontakt meldet sich vielleicht überraschend.",
+  "Heute lohnt es sich, den ersten Schritt zu machen."
+];
+
+const HORO_WORK = [
+  "Eine Aufgabe, die du vor dir herschiebst, geht heute leichter als gedacht.",
+  "Deine Ideen kommen heute gut an – trau dich, sie zu teilen.",
+  "Struktur ist heute deine Superkraft: Mach dir eine kurze To-do-Liste.",
+  "Jemand im Team braucht deine Hilfe – das zahlt sich später aus.",
+  "Konzentriere dich auf eine Sache statt auf zehn gleichzeitig.",
+  "Ein kleiner Erfolg heute gibt dir Rückenwind für die ganze Woche."
+];
+
+const HORO_TIPS = [
+  "Trink genug Wasser und mach eine kurze Pause an der frischen Luft.",
+  "Hör auf dem Heimweg deine Lieblingsmusik.",
+  "Schreib dir drei Dinge auf, für die du dankbar bist.",
+  "Sag heute einmal bewusst Nein, wenn es zu viel wird.",
+  "Probier etwas Neues aus – auch wenn es nur ein anderer Kaffee ist.",
+  "Committe deinen Code früh und oft. 😉"
+];
+
+// Auswahlliste mit allen 12 Sternzeichen füllen
+function fillSignSelect() {
+  SIGNS.forEach(sign => {
+    $("#sign-select").append(`<option value="${sign.id}">${sign.symbol} ${sign.name} (${sign.dates})</option>`);
+  });
+}
+
+function showHoroscope() {
+  const sign = SIGNS.find(s => s.id === $("#sign-select").val());
+
+  if (!sign) {
+    $("#horoscope-output").text("Bitte zuerst ein Sternzeichen wählen ✨");
+    return;
+  }
+
+  // Gleiches Sternzeichen + gleicher Tag = immer gleiches Horoskop
+  const today = new Date().toLocaleDateString("de-CH");
+  const seed = hashText(sign.id + today);
+
+  // Eigener Hash pro Kategorie → Texte unabhängig voneinander (216 statt 6 Kombinationen)
+  const love = pickFrom(HORO_LOVE, hashText(sign.id + today + "love"));
+  const work = pickFrom(HORO_WORK, hashText(sign.id + today + "work"));
+  const tip = pickFrom(HORO_TIPS, hashText(sign.id + today + "tip"));
+  const energy = (seed % 5) + 1;                        // 1 bis 5
+  const lucky = (Math.floor(seed / 7) % 49) + 1;        // 1 bis 49
+  const stars = "★".repeat(energy) + "☆".repeat(5 - energy);
+
+  $("#horoscope-output").removeClass("placeholder-box").html(`
+    <div class="w-100">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="sign-symbol">${sign.symbol}</div>
+        <div>
+          <h3 class="h4 mb-0 chrome-text">${sign.name}</h3>
+          <small class="text-body-secondary">${sign.dates} · Element ${sign.element} · ${today}</small>
+        </div>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="horo-box"><div class="horo-label"><i class="bi bi-heart"></i> Liebe</div>${love}</div>
+        </div>
+        <div class="col-md-6">
+          <div class="horo-box"><div class="horo-label"><i class="bi bi-briefcase"></i> Beruf & Schule</div>${work}</div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="horo-box"><div class="horo-label"><i class="bi bi-lightning-charge"></i> Energie</div><span class="stars">${stars}</span></div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="horo-box"><div class="horo-label"><i class="bi bi-dice-5"></i> Glückszahl</div><span class="lucky">${lucky}</span></div>
+        </div>
+        <div class="col-md-6">
+          <div class="horo-box"><div class="horo-label"><i class="bi bi-lightbulb"></i> Tipp für dich</div>${tip}</div>
+        </div>
+      </div>
+    </div>`);
+}
+
+// Macht aus einem Text eine Zahl (immer gleich für gleichen Text)
+function hashText(text) {
+  let hash = 0;
+  for (const char of text) {
+    hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  }
+  // Gut durchmischen, damit ähnliche Texte ganz andere Zahlen ergeben
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x85ebca6b) >>> 0;
+  hash ^= hash >>> 13;
+  hash = Math.imul(hash, 0xc2b2ae35) >>> 0;
+  hash ^= hash >>> 16;
+  return hash >>> 0;
+}
+
+function pickFrom(list, seed) {
+  return list[seed % list.length];
+}
+
+
+// ===================== Hilfsfunktionen =====================
+function listRow(label, value) {
+  return `<li class="list-group-item d-flex justify-content-between">${label} <span class="fw-bold">${value}</span></li>`;
+}
+
+function showListError(selector) {
+  $(selector).html(`<li class="list-group-item">Fehler beim Laden 😿</li>`);
+}
+
+function formatCurrency(value, currency) {
+  return value.toLocaleString("de-CH", { style: "currency", currency: currency });
+}
+
+// Distanz zwischen zwei Koordinaten in Metern (Haversine-Formel)
+function getDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const toRad = deg => deg * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function formatDistance(meters) {
+  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
+}
+
+// Sonderzeichen sicher ins HTML schreiben (auch in Attribute wie data-name="...")
+function escapeHtml(text) {
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
